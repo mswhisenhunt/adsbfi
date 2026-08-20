@@ -247,6 +247,13 @@ function destPoint(lat, lon, bearingDeg, distNm) {
 // Rate limit is 1 req/sec; the 15s auto-refresh interval here stays
 // comfortably under that regardless of how it's used.
 // ---------------------------------------------------------------------
+// adsb.fi's API doesn't send CORS headers, so a page hosted elsewhere
+// (like GitHub Pages) can't fetch it directly -- routed through a public
+// CORS proxy instead. Kept as one constant so it's easy to swap if this
+// particular proxy ever becomes unreliable (a real, known risk with free
+// public proxies -- they occasionally disappear or get overwhelmed).
+const CORS_PROXY = 'https://api.allorigins.win/raw?url=';
+
 async function fetchTraffic() {
   const { lat, lon } = currentCenter();
   const { ga, comm } = currentRadii();
@@ -257,15 +264,17 @@ async function fetchTraffic() {
   statusEl.textContent = 'Fetching…';
   statusEl.classList.remove('err');
 
+  const targetUrl = `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${fetchRadius}`;
+
   try {
-    const res = await fetch(`https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${fetchRadius}`);
+    const res = await fetch(CORS_PROXY + encodeURIComponent(targetUrl));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     renderTraffic(data.aircraft || [], lat, lon, ga, comm);
     statusEl.textContent = 'Updated ' + new Date().toLocaleTimeString();
   } catch (err) {
     statusEl.textContent = 'Fetch failed: ' + err.message +
-      (err.message.includes('Failed to fetch') ? ' (likely CORS -- see note below)' : '');
+      (err.message.includes('Failed to fetch') ? ' (proxy or network issue -- see note below)' : '');
     statusEl.classList.add('err');
   }
 }
